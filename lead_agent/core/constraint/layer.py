@@ -27,6 +27,8 @@ def _check_network(args: dict) -> tuple[bool, str]:
     urls = args.get("urls") or []
     if isinstance(urls, str):
         urls = [u.strip() for u in urls.splitlines() if u.strip()]
+    if not urls and args.get("url"):  # 单页抓取工具用 url 单参数
+        urls = [str(args.get("url"))]
     for url in urls:
         parsed = urlparse(str(url))
         if parsed.scheme not in ("http", "https"):

@@ -81,11 +81,9 @@ async function loadStats() {
     $("mail-replied").textContent = mail.replied ?? 0;
     $("mail-rate").textContent = pct(mail.reply_rate);
 
-    $("conn-badge").textContent = "已连接";
-    $("conn-badge").className = "badge on";
+    $("conn-badge").hidden = true;
   } catch (err) {
-    $("conn-badge").textContent = "未连接";
-    $("conn-badge").className = "badge off";
+    $("conn-badge").hidden = false;
   }
 }
 
@@ -177,9 +175,9 @@ function renderDebug() {
   $("toggle-raw").textContent = prefs.rawOpen ? "收起" : "展开";
 }
 
-async function ask(text) {
+async function ask(text, display) {
   if (!text.trim()) return;
-  addMsg(text, "user");
+  addMsg(display || text, "user");
   const pending = addMsg("思考中…", "bot pending");
   $("send-btn").disabled = true;
   const t0 = performance.now();
@@ -196,7 +194,7 @@ async function ask(text) {
     if (!resp.ok) throw new Error(data.detail || "HTTP " + resp.status);
 
     addMsg(data.answer || "（无回答）", "bot");
-    $("agent-badge").textContent = data.agent || "agent";
+    $("agent-badge").textContent = data.agent ? "本次：" + data.agent : "";
     renderSteps(data.trace, data.agent);
     lastCall = { ts: new Date().toLocaleTimeString(), ms, agent: data.agent, data };
     renderDebug();
@@ -217,9 +215,119 @@ async function ask(text) {
 $("chat-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const input = $("chat-input");
-  const text = input.value;
+  const typed = input.value.trim();
   input.value = "";
-  ask(text);
+  if (pendingPdf) {
+    const pdf = pendingPdf;
+    pendingPdf = null;
+    renderAttach();
+    const question = typed || "请阅读以下 PDF，按日本锂电池合规要求给出结论。";
+    const body = pdf.text.length > 12000 ? pdf.text.slice(0, 12000) + "\n…（后文已截断）" : pdf.text;
+    const ocr = pdf.ocr_pages && pdf.ocr_pages.length ? "，含 OCR" : "";
+    const text =
+      `【附件 PDF：${pdf.filename}（共 ${pdf.pages_total} 页${ocr}）】\n` +
+      body +
+      `\n\n【我的问题】${question}`;
+    const label = `附件 ${pdf.filename}（${pdf.pages_read}/${pdf.pages_total} 页${ocr}）\n${question}`;
+    ask(text, label);
+    return;
+  }
+  ask(typed);
+});
+
+// ---------------- PDF 附件（粘贴 / 选择文件） ----------------
+
+let pendingPdf = null;
+
+function renderAttach(message, isError) {
+  const bar = $("attach-bar");
+  bar.innerHTML = "";
+  if (!pendingPdf && !message) {
+    bar.hidden = true;
+    return;
+  }
+  const span = document.createElement("span");
+  if (isError) {
+    span.className = "bad";
+    span.textContent = message;
+  } else if (message) {
+    span.textContent = message;
+  } else {
+    const ocr = pendingPdf.ocr_pages && pendingPdf.ocr_pages.length;
+    span.innerHTML =
+      `已附加 <b></b> · ${pendingPdf.pages_read}/${pendingPdf.pages_total} 页 · ${pendingPdf.chars} 字` +
+      (ocr ? ` · OCR ${ocr} 页` : "") +
+      (pendingPdf.truncated ? " · 已截断" : "") +
+      (pendingPdf.hint ? `<br>${pendingPdf.hint}` : "");
+    span.querySelector("b").textContent = pendingPdf.filename;
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.className = "ghost";
+    clear.textContent = "移除";
+    clear.addEventListener("click", () => {
+      pendingPdf = null;
+      renderAttach();
+    });
+    bar.appendChild(span);
+    bar.appendChild(clear);
+    bar.hidden = false;
+    return;
+  }
+  bar.appendChild(span);
+  bar.hidden = false;
+}
+
+async function attachPdf(file) {
+  if (!file) return;
+  if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
+    renderAttach("只支持 PDF 文件", true);
+    return;
+  }
+  pendingPdf = null;
+  renderAttach(`正在解析 ${file.name}（扫描件会走 OCR，可能需要几十秒）…`);
+  const form = new FormData();
+  form.append("file", file);
+  try {
+    const resp = await fetch("/api/pdf", { method: "POST", body: form });
+    const data = await resp.json();
+    if (!resp.ok || !data.ok) throw new Error(data.error || data.detail || "解析失败");
+    pendingPdf = data;
+    renderAttach();
+    $("chat-input").focus();
+  } catch (err) {
+    renderAttach("解析失败：" + err.message, true);
+    setTimeout(() => renderAttach(), 5000);
+  }
+}
+
+function pastePdf(e) {
+  if (!$("pane-chat").classList.contains("active")) return;
+  const dt = e.clipboardData || (e.originalEvent && e.originalEvent.clipboardData);
+  if (!dt) return;
+  let files = Array.from(dt.files || []);
+  if (!files.length && dt.items) {
+    files = Array.from(dt.items)
+      .filter((it) => it.kind === "file")
+      .map((it) => it.getAsFile())
+      .filter(Boolean);
+  }
+  if (!files.length) return; // 纯文本粘贴交给输入框自己处理
+  const pdf = files.find((f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name || ""));
+  e.preventDefault();
+  if (pdf) {
+    attachPdf(pdf);
+  } else {
+    renderAttach("只支持 PDF 文件，收到：" + (files[0].name || files[0].type || "未知"), true);
+    setTimeout(() => renderAttach(), 5000);
+  }
+}
+
+// 挂在 document 上：焦点在页面任意位置（包括没点输入框）都能接住粘贴
+document.addEventListener("paste", pastePdf, true);
+$("pdf-pick").addEventListener("click", () => $("pdf-file").click());
+$("pdf-file").addEventListener("change", (e) => {
+  attachPdf(e.target.files && e.target.files[0]);
+  e.target.value = "";
 });
 
 $("chat-input").addEventListener("keydown", (e) => {
@@ -320,7 +428,7 @@ async function loadConfig() {
       if (el && env[k] !== undefined) el.value = env[k];
     });
     $("env-hint").textContent =
-      (env.LLM_API_KEY_SET ? "已检测到 LLM_API_KEY。" : "未检测到 LLM_API_KEY，当前走规则兜底。") +
+      (env.LLM_API_KEY_SET ? "密钥已配置。" : "密钥未配置，当前仅按规则回答。") +
       "保存后重启服务生效。";
   } catch (err) {
     $("env-hint").textContent = "读取后端配置失败：" + err.message;

@@ -47,6 +47,7 @@ PATHS = {
     "raw": ROOT / "raw",
     "dist": ROOT / "dist",
     "ui": ROOT / "ui",
+    "knowledge": ROOT / "lead_agent" / "memory" / "knowledge",
     # 文件
     "short_term": ROOT / "data" / "memory" / "short_term.jsonl",
     "long_term": ROOT / "data" / "memory" / "long_term.jsonl",
@@ -68,6 +69,14 @@ LLM_API_KEY = _env_str("LLM_API_KEY")
 LLM_BASE_URL = _env_str("LLM_BASE_URL", "https://api.deepseek.com/v1")
 LLM_MODEL = _env_str("LLM_MODEL", "deepseek-chat")
 LLM_TIMEOUT = _env_int("LLM_TIMEOUT", 60)
+LLM_TEMPERATURE = float(_env_str("LLM_TEMPERATURE", "0.2") or 0.2)
+LLM_MAX_TOKENS = _env_int("LLM_MAX_TOKENS", 4000)  # 0 = 不限制
+
+# ------------------------- 调试平面 -------------------------
+
+# 1 = 挂载 /debug 检修台与 /api/debug 接口；正式包置 0 并删除 debug_kit/
+DEBUG_TOOLKIT = _env_str("DEBUG_TOOLKIT", "0").lower() in ("1", "true", "yes")
+DEBUG_BUFFER_SIZE = _env_int("DEBUG_BUFFER_SIZE", 50)
 
 # ------------------------- 权限与约束 -------------------------
 

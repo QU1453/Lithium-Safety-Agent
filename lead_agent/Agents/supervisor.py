@@ -7,6 +7,7 @@ from lead_agent.core.perception.input import clean_input
 
 # 按顺序匹配，先命中者生效；全不中默认 collect
 ROUTE_RULES = (
+    ("kb", re.compile(r"锂电池|锂电|电芯|电池|资料库|法规|条文|证书|认证|PSE|技適|技适|UN38|空运|海运|陆运|清关|运输|日本|Wh")),
     ("flow", re.compile(r"全流程|一条龙|端到端|走一遍|从采集到")),
     ("collect", re.compile(r"采集|爬|抓取|URL|链接|名录")),
     ("extract", re.compile(r"抽取|清洗|去重|验证|邮箱|线索")),
@@ -31,11 +32,13 @@ class Supervisor:
         from lead_agent.Agents.collect_agent import CollectAgent
         from lead_agent.Agents.extract_agent import ExtractAgent
         from lead_agent.Agents.flow_agent import FlowAgent
+        from lead_agent.Agents.kb_agent import KnowledgeAgent
         from lead_agent.Agents.outreach_agent import OutreachAgent
         from lead_agent.Agents.summarizer import SummarizerAgent
 
         return {
             "flow": FlowAgent,
+            "kb": KnowledgeAgent,
             "collect": CollectAgent,
             "extract": ExtractAgent,
             "outreach": OutreachAgent,

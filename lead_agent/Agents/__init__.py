@@ -11,6 +11,7 @@ _EXPORTS = {
     "ExtractAgent": "extract_agent",
     "OutreachAgent": "outreach_agent",
     "SummarizerAgent": "summarizer",
+    "KnowledgeAgent": "kb_agent",
 }
 
 __all__ = list(_EXPORTS)

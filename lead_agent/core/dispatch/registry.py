@@ -11,11 +11,17 @@ from config import AGENT_PERMISSION_MODE, TOOL_NET_POLICY
 from lead_agent.core.toolkit.decorator import REGISTRY
 
 # 业务角色（Supervisor 不持工具）
-ALL_TOOL_ROLES = ("flow", "collect", "extract", "outreach")
+ALL_TOOL_ROLES = ("flow", "collect", "extract", "outreach", "kb")
 
 # 工具 ↔ 角色矩阵（文档映射，新增工具时同步更新这里与 struct.md）
 TOOL_ROLES = {
     "document.parse_document": ("flow", "collect", "extract", "outreach"),  # 全部角色
+    "pdfdoc.info": ("kb", "flow", "collect", "extract", "outreach"),
+    "pdfdoc.extract_text": ("kb", "flow", "collect", "extract", "outreach"),
+    "kb.list": ("kb", "flow"),
+    "kb.search": ("kb", "flow"),
+    "kb.read": ("kb", "flow"),
+    "webdoc.fetch": ("kb", "flow"),
     "collect.gen_urls": ("collect", "flow"),
     "collect.crawl_pages": ("collect", "flow"),
     "collect.crawl_status": ("collect", "flow"),
@@ -40,8 +46,11 @@ def load_tools() -> None:
         collect,
         document,
         extract,
+        kb,
         outreach,
+        pdfdoc,
         verify,
+        webdoc,
     )
 
     _LOADED = True

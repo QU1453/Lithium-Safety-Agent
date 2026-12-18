@@ -10,13 +10,14 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from config import (
     AGENT_PERMISSION_MODE,
     DAILY_MAIL_LIMIT,
+    DEBUG_TOOLKIT,
     DRY_RUN_MAIL,
     LLM_API_KEY,
     LLM_BASE_URL,
@@ -32,10 +33,11 @@ from lead_agent.core.dispatch.orchestrator import Orchestrator
 from lead_agent.core.telemetry import live
 from lead_agent.tools.catalog import lead_counts
 from lead_agent.tools.extract import query_leads
+from lead_agent.tools.pdfdoc import pdf_to_text
 
-VERSION = "20261119"
+VERSION = "20261218"
 
-app = FastAPI(title="AI 爬虫自动化获客", description="第二组作业 · 多智能体获客骨架", version=VERSION)
+app = FastAPI(title="锂电池和安全的智能体", description="锂电池合规判定 · 多智能体骨架", version=VERSION)
 
 app.add_middleware(
     CORSMiddleware,
@@ -45,6 +47,27 @@ app.add_middleware(
 )
 
 app.mount("/ui", StaticFiles(directory=str(PATHS["ui"])), name="ui")
+
+# 调试平面：仅 DEBUG_TOOLKIT=1 时挂载，正式包不加载
+if DEBUG_TOOLKIT:
+    from debug_kit.router import router as _debug_router
+
+    import debug_kit.tool  # noqa: F401  导入即注册 debugger 角色工具
+
+    app.include_router(_debug_router)
+
+    _DEBUG_UI = ROOT / "debug_kit" / "ui" / "debug.html"
+
+    def _debug_page():
+        """禁止缓存，避免浏览器一直拿着旧版检修台。"""
+        return FileResponse(
+            _DEBUG_UI,
+            media_type="text/html; charset=utf-8",
+            headers={"Cache-Control": "no-store, max-age=0"},
+        )
+
+    app.get("/debug", include_in_schema=False)(_debug_page)
+    app.get("/debug/debug.html", include_in_schema=False)(_debug_page)
 
 SUPERVISOR = Supervisor()
 ORCHESTRATOR = Orchestrator(SUPERVISOR)
@@ -60,7 +83,17 @@ def ask(payload: AskIn) -> dict:
     """一次问答：Supervisor 规则路由 → 业务智能体 → 统一结构。"""
     if not (payload.text or "").strip():
         return {"answer": "请输入内容。", "trace": [], "agent": "supervisor"}
-    return ORCHESTRATOR.handle(payload.text, payload.session_id)
+    result = ORCHESTRATOR.handle(payload.text, payload.session_id)
+    if DEBUG_TOOLKIT:  # 调试平面内存记录，未开启时零开销
+        from debug_kit import recorder
+
+        recorder.record(
+            "ask",
+            session_id=payload.session_id or "",
+            agent=result.get("agent", ""),
+            text=payload.text[:60],
+        )
+    return result
 
 
 @app.get("/api/stats")
@@ -88,8 +121,27 @@ async def upload(file: UploadFile = File(...)) -> dict:
     return {"ok": True, "filename": name, "size": len(content)}
 
 
-# ------------------------- 配置读写 -------------------------
+@app.post("/api/pdf")
+def pdf_upload(file: UploadFile = File(...), pages: str = "", max_chars: int = 12000) -> dict:
+    """上传 PDF：落盘 data/uploads 后解析成文本（扫描页自动 OCR），供聊天窗直接引用。"""
+    name = Path(file.filename or "upload.pdf").name
+    if Path(name).suffix.lower() != ".pdf":
+        return {"ok": False, "error": "仅支持 .pdf 文件"}
+    target = PATHS["uploads"] / name
+    content = file.file.read()
+    if len(content) > 40 * 1024 * 1024:
+        return {"ok": False, "error": "PDF 超过 40 MB，请拆分后再传"}
+    target.write_bytes(content)
+    live.log("pdf_upload", filename=name, size=len(content))
+    try:
+        data = pdf_to_text(str(target), pages=pages, max_chars=max_chars)
+    except Exception as exc:
+        return {"ok": False, "error": f"解析失败：{exc}"}
+    keys = ("filename", "pages_total", "pages_read", "ocr_pages", "chars", "truncated", "text", "hint")
+    return {"ok": True, **{k: data.get(k) for k in keys}}
 
+
+# ------------------------- 配置读写 -------------------------
 ENV_WRITABLE = (
     "LLM_MODEL",
     "LLM_BASE_URL",

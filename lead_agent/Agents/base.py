@@ -56,6 +56,7 @@ class ReActAgentBase:
                     execute=lambda name, args: self._execute_tool(name, args, sid),
                     context_text=context_text,
                     system_extra=self._tool_contract(),
+                    session_id=sid,
                 )
                 answer = result.get("answer", "")
                 trace = result.get("trace", [])

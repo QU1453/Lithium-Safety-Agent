@@ -10,7 +10,7 @@ DEAD_RULES = """1. 只处理公开可查的商务信息，不采集个人隐私�
 6. 路径只能落在项目根内，禁止读写项目外目录。"""
 
 # 需要联网的工具
-NET_TOOLS = {"collect.crawl_pages"}
+NET_TOOLS = {"collect.crawl_pages", "webdoc.fetch"}
 
 # 会写数据的工具（权限等级按 L2 处理）
 WRITE_TOOLS = {
@@ -19,6 +19,7 @@ WRITE_TOOLS = {
     "extract.extract_leads",
     "extract.clean_leads",
     "outreach.send_mails",
+    "webdoc.fetch",
 }
 
 # 「危险写操作」：plan 模式下必须显式 confirm=true

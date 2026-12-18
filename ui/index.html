@@ -3,15 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI 爬虫自动化获客 · 第二组</title>
+  <title>锂电池和安全的智能体</title>
   <link rel="stylesheet" href="/ui/style.css?v={{V}}" />
 </head>
 <body>
   <header class="top">
     <div class="brand">
-      <span class="dot"></span>
-      <h1>AI 爬虫自动化获客</h1>
-      <span class="tag">第二组</span>
+      <h1>锂电池和安全的智能体</h1>
+      <span class="tag">日本</span>
     </div>
     <nav class="tabs" id="tabs">
       <button class="tab active" data-tab="chat">对话</button>
@@ -22,8 +21,8 @@
       <button class="tab" data-tab="config">配置</button>
     </nav>
     <div class="status">
-      <span class="badge" id="conn-badge">检测中</span>
-      <span class="badge" id="agent-badge">未开始</span>
+      <span class="badge" id="conn-badge" hidden>接口不可用</span>
+      <span class="muted" id="agent-badge"></span>
     </div>
   </header>
 
@@ -31,11 +30,14 @@
     <!-- 对话 -->
     <section class="pane active" id="pane-chat">
       <div class="chat-log" id="chat-log">
-        <div class="msg bot">你好，我可以帮你：采集名录、抽取线索、清洗验证、写开发信、汇总批次结果。试试输入「走一遍全流程」。</div>
+        <div class="msg bot">可以帮你判定锂电池在日本销售与空运/海运/陆运需要哪些证书、现有材料够不够。直接提问，或粘贴 PDF 文件（扫描件自动 OCR）。</div>
       </div>
+      <div class="attach" id="attach-bar" hidden></div>
       <form class="chat-bar" id="chat-form">
-        <input id="chat-input" type="text" placeholder="例如：帮我抽取 raw/ 里的页面并清洗去重" autocomplete="off" />
+        <input id="chat-input" type="text" placeholder="输入问题，或直接粘贴 PDF 文件" autocomplete="off" />
         <button type="submit" id="send-btn">发送</button>
+        <button type="button" class="ghost" id="pdf-pick">PDF</button>
+        <input type="file" id="pdf-file" accept="application/pdf,.pdf" hidden />
         <button type="button" class="ghost" id="clear-chat">清空</button>
       </form>
       <div class="steps" id="step-bar"><span class="muted">暂无工具调用</span></div>
@@ -126,6 +128,7 @@
           <div class="card-head">
             <h2>本次调用</h2>
             <div class="row">
+              <a class="ghost" href="/debug" target="_blank" rel="noopener">检修台 ↗</a>
               <button class="ghost" id="copy-json">复制 JSON</button>
               <button class="ghost" id="clear-debug">清空</button>
             </div>
@@ -165,7 +168,7 @@
       <div class="grid2">
         <form class="card" id="env-form">
           <div class="card-head">
-            <h2>后端配置 .env</h2>
+            <h2>服务配置</h2>
             <button type="submit">保存</button>
           </div>
           <label class="field"><span>LLM 模型</span><input name="LLM_MODEL" type="text" /></label>
@@ -191,7 +194,7 @@
               <select name="DRY_RUN_MAIL"><option value="true">true</option><option value="false">false</option></select>
             </label>
           </div>
-          <p class="hint" id="env-hint">保存后写入项目 .env，重启服务生效；API Key 不在界面读写。</p>
+          <p class="hint" id="env-hint">保存后需重启服务生效；密钥不在此处读写。</p>
         </form>
 
         <div class="card">
@@ -210,7 +213,7 @@
             <label class="field narrow"><span>默认起始页</span><input id="cfg-start" type="number" min="1" /></label>
             <label class="field narrow"><span>默认结束页</span><input id="cfg-end" type="number" min="1" /></label>
           </div>
-          <p class="hint">界面设置只保存在本机浏览器，不影响后端。</p>
+          <p class="hint">设置只作用于当前浏览器。</p>
           <hr />
           <h2>会话</h2>
           <div class="row">
